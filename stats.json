@@ -1,15 +1,27 @@
 {
-  "updated_utc": "2026-12-06T21:03:02Z",
-  "sources_total": 76,
-  "sources_ok": 75,
-  "raw_unique": 381131,
-  "tested_count": 9500,
-  "valid_total": 828,
+  "updated_utc": "2026-12-06T22:05:18Z",
+  "sources_total": 123,
+  "sources_ok": 121,
+  "reused_prev_count": 828,
+  "raw_unique": 574650,
+  "tested_count": 78088,
+  "valid_total": 1876,
   "valid_by_proto": {
-    "socks5": 285,
-    "socks4": 245,
-    "http": 298
+    "socks5": 330,
+    "socks4": 598,
+    "http": 948
   },
-  "imap_valid_total": 82,
-  "elapsed_sec": 91.39
+  "stage1_reasons": {
+    "ok": 1876,
+    "timeout": 46704,
+    "connect_err": 9693,
+    "handshake_err": 19815
+  },
+  "imap_valid_total": 720,
+  "imap_hits_by_host": {
+    "imap.gmail.com": 467,
+    "imapmail.libero.it": 113,
+    "outlook.office365.com": 140
+  },
+  "elapsed_sec": 249.43
 }
