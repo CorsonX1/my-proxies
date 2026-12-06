@@ -2,8 +2,13 @@ name: Auto Update Proxies
 
 on:
   schedule:
-    # Nota: puoi cambiare in '*/5 * * * *', ma GitHub Actions accoda i cron e in pratica li esegue ogni 10-15 minuti.
-    - cron: '*/15 * * * *'
+    # Ogni 7 minuti (nota: GitHub Actions può comunque ritardare i cron di 10-40 min sotto carico)
+    - cron: '*/7 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'update_proxies.py'
+      - '.github/workflows/update-proxies.yml'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +36,9 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Fetch and validate proxies
+        env:
+          MAX_STAGE1_SECONDS: '180'
+          MAX_STAGE2_SECONDS: '60'
         run: python -u update_proxies.py
 
       - name: Commit and push updated proxy lists
