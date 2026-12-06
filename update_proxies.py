@@ -231,28 +231,26 @@ def _resolve_ipv4(host: str, fallback: str | None = None) -> str | None:
 
 
 def load_previous_valid(base_dir: str) -> dict[str, list[str]]:
-    """Carica eventuali proxy già validate dal run precedente per non perderle tra un giro e l'altro."""
+    """Carica le proxy validate dal run precedente (socks5.txt/socks4.txt/http.txt) mantenendo il protocollo."""
     prev: dict[str, list[str]] = {p: [] for p in PROTOCOLS}
-    path = os.path.join(base_dir, "all_valid.txt")
-    if not os.path.exists(path):
-        return prev
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-            for raw in fh:
-                line = raw.strip()
-                if "://" not in line:
-                    continue
-                proto, addr = line.split("://", 1)
-                proto = proto.lower().strip()
-                if proto not in prev or ":" not in addr:
-                    continue
-                ip, port_s = addr.split(":", 1)
-                cleaned = _is_valid_ip_port(ip.strip(), port_s.strip())
-                if cleaned:
-                    prev[proto].append(cleaned)
-    except Exception:
-        pass
     for proto in PROTOCOLS:
+        path = os.path.join(base_dir, f"{proto}.txt")
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+                for raw in fh:
+                    line = raw.strip()
+                    if "://" in line:
+                        line = line.split("://", 1)[1]
+                    if ":" not in line:
+                        continue
+                    ip, port_s = line.split(":", 1)
+                    cleaned = _is_valid_ip_port(ip.strip(), port_s.strip())
+                    if cleaned:
+                        prev[proto].append(cleaned)
+        except Exception:
+            pass
         prev[proto] = list(dict.fromkeys(prev[proto]))
     return prev
 
@@ -746,8 +744,8 @@ def write_outputs(
     report_text: str,
 ) -> None:
     """Salva i file txt per protocollo, completi, IMAP-validati, report fonti e statistiche JSON."""
-    all_lines = [f"{proto}://{ip_port}" for _, proto, ip_port in alive]
-    imap_lines = [f"{proto}://{ip_port}" for _, proto, ip_port in imap_ok]
+    all_lines = list(dict.fromkeys(ip_port for _, _, ip_port in alive))
+    imap_lines = list(dict.fromkeys(ip_port for _, _, ip_port in imap_ok))
 
     by_proto = {p: [] for p in PROTOCOLS}
     for _, proto, ip_port in alive:
