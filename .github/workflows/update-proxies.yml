@@ -1,0 +1,46 @@
+name: Auto Update Proxies
+
+on:
+  schedule:
+    # Nota: puoi cambiare in '*/5 * * * *', ma GitHub Actions accoda i cron e in pratica li esegue ogni 10-15 minuti.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proxy-update
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch and validate proxies
+        run: python update_proxies.py
+
+      - name: Commit and push updated proxy lists
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add all_valid.txt imap_valid.txt socks5.txt socks4.txt http.txt stats.json
+          if [ -n "$(git status --porcelain)" ]; then
+            git commit -m "chore: update proxies ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          else
+            echo "Nessuna modifica rilevata."
+          fi
