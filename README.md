@@ -1,12 +1,13 @@
-# Proxy Auto-Updater (76 Fonti + GitHub Actions)
+# Proxy Auto-Updater (123 Fonti + GitHub Actions)
 
-Aggiorna in automatico liste di proxy **SOCKS5**, **SOCKS4** e **HTTP** scaricate da **76 fonti**, filtrate per latenza e verificate anche su porta **IMAP SSL (993)**.
+Aggiorna in automatico liste di proxy **SOCKS5**, **SOCKS4** e **HTTP** scaricate da **123 fonti**, filtrate per latenza e verificate anche su porta **IMAP SSL (993)**.
 
 ## File generati automaticamente
 - `all_valid.txt`: tutte le proxy vive nel formato `proto://ip:port`, ordinate dalla più veloce.
 - `imap_valid.txt`: solo le proxy vive che aprono correttamente `imap.gmail.com:993` (`* OK`), ordinate dalla più veloce.
 - `socks5.txt`, `socks4.txt`, `http.txt`: proxy divise per protocollo nel formato `ip:port`.
 - `stats.json`: statistiche dell'ultimo aggiornamento (`updated_utc`, fonti OK, conteggi, durata).
+- `sources_report.txt`: elenco completo di tutte le 123 fonti con stato `[OK]`/`[FAIL]`, regole del check e conteggio degli scarti.
 
 ---
 

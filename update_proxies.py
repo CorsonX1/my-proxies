@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scarica, deduplica e valida ad alta velocità (asyncio) proxy SOCKS5/SOCKS4/HTTP da 76 fonti."""
+"""Scarica, deduplica e valida ad alta velocità (asyncio) proxy SOCKS5/SOCKS4/HTTP da 123 fonti."""
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -55,6 +55,23 @@ TIER1_SOURCES = [
     ("http", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/http.txt"),
     ("socks5", "https://spys.me/socks.txt"),
     ("http", "https://spys.me/proxy.txt"),
+    ("http", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/https/data.txt"),
+    ("http", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/https.txt"),
+    ("http", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/https.txt"),
+    ("http", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/prxchk/proxy-list/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/prxchk/proxy-list/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/prxchk/proxy-list/main/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/http.txt"),
+    ("http", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/https.txt"),
 ]
 
 # Tier 2: altre liste GitHub e API voluminose (interleaved round-robin)
@@ -101,6 +118,36 @@ TIER2_SOURCES = [
     ("http", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/http.txt"),
     ("socks5", "https://raw.githubusercontent.com/zevtyardt/proxy-list/main/socks5.txt"),
     ("http", "https://raw.githubusercontent.com/zevtyardt/proxy-list/main/http.txt"),
+    ("socks4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks4"),
+    ("http", "https://www.proxy-list.download/api/v1/get?type=https"),
+    ("socks5", "https://raw.githubusercontent.com/casals-ar/proxy-list/main/socks5"),
+    ("socks4", "https://raw.githubusercontent.com/casals-ar/proxy-list/main/socks4"),
+    ("http", "https://raw.githubusercontent.com/casals-ar/proxy-list/main/http"),
+    ("socks5", "https://raw.githubusercontent.com/tuanminpay/live-proxy/master/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/tuanminpay/live-proxy/master/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/tuanminpay/live-proxy/master/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/http.txt"),
+    ("http", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/Tsprnay/Proxy-lists/master/proxies/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/Tsprnay/Proxy-lists/master/proxies/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/Tsprnay/Proxy-lists/master/proxies/http.txt"),
+    ("http", "https://raw.githubusercontent.com/Tsprnay/Proxy-lists/master/proxies/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/generated/socks5_proxies.txt"),
+    ("socks4", "https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/generated/socks4_proxies.txt"),
+    ("socks4", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/https.txt"),
+    ("socks4", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/https.txt"),
+    ("socks4", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/socks4.txt"),
+    ("socks4", "https://raw.githubusercontent.com/zevtyardt/proxy-list/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/saisuiu/Lionkings-Http-Proxys-Proxies/main/free.txt"),
+    ("http", "https://raw.githubusercontent.com/mmpx12/proxy-list/master/https.txt"),
+    ("http", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-https.txt"),
 ]
 
 SOURCES = TIER1_SOURCES + TIER2_SOURCES
@@ -264,14 +311,14 @@ def _round_robin_merge(buckets: list[list[str]]) -> list[str]:
 def download_all_sources(
     prev_valid: dict[str, list[str]],
 ) -> tuple[dict[str, list[str]], int, int, list[dict]]:
-    """Scarica tutte le 76 fonti in parallelo e registra lo stato di ciascun URL."""
+    """Scarica tutte le fonti in parallelo e registra lo stato di ciascun URL."""
     tier1_buckets: dict[str, dict[str, list[str]]] = {p: {} for p in PROTOCOLS}
     tier2_buckets: dict[str, dict[str, list[str]]] = {p: {} for p in PROTOCOLS}
     tier1_count = len(TIER1_SOURCES)
     results_by_idx: dict[int, dict] = {}
     sources_ok = 0
 
-    with ThreadPoolExecutor(max_workers=30) as pool:
+    with ThreadPoolExecutor(max_workers=40) as pool:
         future_map = {
             pool.submit(fetch_source, ptype, url): (idx, ptype, url)
             for idx, (ptype, url) in enumerate(SOURCES, start=1)
@@ -309,16 +356,17 @@ def download_all_sources(
             }
 
     source_reports = [results_by_idx[i] for i in range(1, len(SOURCES) + 1)]
+    idx_w = len(str(len(SOURCES)))
     print(f"=== DOWNLOAD DA {len(SOURCES)} FONTI (OK: {sources_ok}/{len(SOURCES)}) ===")
     for rep in source_reports:
         if rep["ok"]:
             print(
-                f"[{rep['index']:02d}/{len(SOURCES)}] [{rep['tier']}] [OK  ] "
+                f"[{rep['index']:0{idx_w}d}/{len(SOURCES)}] [{rep['tier']}] [OK  ] "
                 f"{rep['count']:6d} proxy | {rep['ptype']:7s} | {rep['url']}"
             )
         else:
             print(
-                f"[{rep['index']:02d}/{len(SOURCES)}] [{rep['tier']}] [FAIL] "
+                f"[{rep['index']:0{idx_w}d}/{len(SOURCES)}] [{rep['tier']}] [FAIL] "
                 f"{rep['error'][:48]} | {rep['ptype']:7s} | {rep['url']}"
             )
 
@@ -675,15 +723,16 @@ def _build_sources_report(
         "",
         f"=== ELENCO COMPLETO DI TUTTI I {len(source_reports)} LINK FONTI ===",
     ]
+    idx_w = len(str(len(source_reports)))
     for rep in source_reports:
         if rep["ok"]:
             lines.append(
-                f"[{rep['index']:02d}/{len(source_reports)}] [{rep['tier']}] [OK  ] "
+                f"[{rep['index']:0{idx_w}d}/{len(source_reports)}] [{rep['tier']}] [OK  ] "
                 f"{rep['count']:6d} proxy | {rep['ptype']:7s} | {rep['url']}"
             )
         else:
             lines.append(
-                f"[{rep['index']:02d}/{len(source_reports)}] [{rep['tier']}] [FAIL] "
+                f"[{rep['index']:0{idx_w}d}/{len(source_reports)}] [{rep['tier']}] [FAIL] "
                 f"{rep['error']} | {rep['ptype']:7s} | {rep['url']}"
             )
     return "\n".join(lines) + "\n"
