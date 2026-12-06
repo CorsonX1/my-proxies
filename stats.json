@@ -1,0 +1,15 @@
+{
+  "updated_utc": "2026-12-06T21:03:02Z",
+  "sources_total": 76,
+  "sources_ok": 75,
+  "raw_unique": 381131,
+  "tested_count": 9500,
+  "valid_total": 828,
+  "valid_by_proto": {
+    "socks5": 285,
+    "socks4": 245,
+    "http": 298
+  },
+  "imap_valid_total": 82,
+  "elapsed_sec": 91.39
+}
