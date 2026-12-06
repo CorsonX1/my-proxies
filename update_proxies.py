@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Scarica, deduplica e valida proxy SOCKS5/SOCKS4/HTTP da 76 fonti pubbliche."""
+"""Scarica, deduplica e valida ad alta velocità (asyncio) proxy SOCKS5/SOCKS4/HTTP da 76 fonti."""
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import json
 import os
 import random
 import re
+import socket
 import ssl
+import struct
 import time
 import urllib.request
 
-import socks
+try:
+    import resource
+except ImportError:
+    resource = None
 
+# Tier 1: liste curate/pre-controllate e fonti ad alto tasso di proxy vivi
 TIER1_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/elliottophellia/yakumo/master/results/socks5/global/socks5_checked.txt"),
     ("socks4", "https://raw.githubusercontent.com/elliottophellia/yakumo/master/results/socks4/global/socks4_checked.txt"),
@@ -21,11 +28,6 @@ TIER1_SOURCES = [
     ("socks4", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks4/data.txt"),
     ("http", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt"),
     ("geonode", "https://proxylist.geonode.com/api/proxy-list?limit=500&page=1&sort_by=lastChecked&sort_type=desc"),
-    ("socks5", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5"),
-    ("http", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http"),
-    ("socks5", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=5000&country=all"),
-    ("socks4", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks4&timeout=5000&country=all"),
-    ("http", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=5000&country=all"),
     ("socks5", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt"),
     ("socks4", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt"),
     ("http", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt"),
@@ -33,21 +35,38 @@ TIER1_SOURCES = [
     ("socks4", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks4.txt"),
     ("http", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/http.txt"),
     ("socks5", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt"),
-]
-
-TIER2_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt"),
     ("socks4", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS4_RAW.txt"),
     ("http", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt"),
     ("socks5", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks5.txt"),
     ("socks4", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks4.txt"),
     ("http", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/http.txt"),
-    ("socks5", "https://www.proxy-list.download/api/v1/get?type=socks5"),
-    ("socks4", "https://www.proxy-list.download/api/v1/get?type=socks4"),
-    ("http", "https://www.proxy-list.download/api/v1/get?type=http"),
     ("socks5", "https://proxyspace.pro/socks5.txt"),
     ("socks4", "https://proxyspace.pro/socks4.txt"),
     ("http", "https://proxyspace.pro/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/http.txt"),
+    ("socks5", "https://spys.me/socks.txt"),
+    ("http", "https://spys.me/proxy.txt"),
+]
+
+# Tier 2: altre liste GitHub e API voluminose (interleaved round-robin)
+TIER2_SOURCES = [
+    ("socks5", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5"),
+    ("http", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http"),
+    ("socks5", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=5000&country=all"),
+    ("socks4", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks4&timeout=5000&country=all"),
+    ("http", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=5000&country=all"),
+    ("socks5", "https://www.proxy-list.download/api/v1/get?type=socks5"),
+    ("socks4", "https://www.proxy-list.download/api/v1/get?type=socks4"),
+    ("http", "https://www.proxy-list.download/api/v1/get?type=http"),
     ("socks5", "https://api.openproxylist.xyz/socks5.txt"),
     ("socks4", "https://api.openproxylist.xyz/socks4.txt"),
     ("http", "https://api.openproxylist.xyz/http.txt"),
@@ -60,9 +79,6 @@ TIER2_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks5.txt"),
     ("socks4", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks4.txt"),
     ("http", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Https.txt"),
-    ("socks5", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt"),
-    ("socks4", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks4.txt"),
-    ("http", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/http.txt"),
     ("socks5", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt"),
     ("socks4", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks4.txt"),
     ("http", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt"),
@@ -73,14 +89,6 @@ TIER2_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/Anonym0usWork1221/Free-Proxies/main/proxy_files/socks5_proxies.txt"),
     ("socks4", "https://raw.githubusercontent.com/Anonym0usWork1221/Free-Proxies/main/proxy_files/socks4_proxies.txt"),
     ("http", "https://raw.githubusercontent.com/Anonym0usWork1221/Free-Proxies/main/proxy_files/http_proxies.txt"),
-    ("socks5", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks5.txt"),
-    ("socks4", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks4.txt"),
-    ("http", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/http.txt"),
-    ("socks5", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks5.txt"),
-    ("socks4", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks4.txt"),
-    ("http", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/http.txt"),
-    ("socks5", "https://spys.me/socks.txt"),
-    ("http", "https://spys.me/proxy.txt"),
     ("http", "https://raw.githubusercontent.com/B4RC0DE-TM/proxy-list/main/HTTP.txt"),
     ("socks5", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks5.txt"),
     ("http", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/http.txt"),
@@ -96,18 +104,31 @@ TIER2_SOURCES = [
 ]
 
 SOURCES = TIER1_SOURCES + TIER2_SOURCES
+PROTOCOLS = ("socks5", "socks4", "http")
 
 IP_PORT_RE = re.compile(r"\b((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})\b")
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
-SOCKS_TYPES = {
-    "socks5": socks.SOCKS5,
-    "socks4": socks.SOCKS4,
-    "http": socks.HTTP,
-}
-IMAP_SSL_CTX = ssl.create_default_context()
+
+STAGE1_HOST = "www.google.com"
+STAGE1_PORT = 443
+STAGE2_IMAP_HOSTS = [
+    ("imap.gmail.com", 993),
+    ("imapmail.libero.it", 993),
+    ("outlook.office365.com", 993),
+]
+
+
+def _make_lenient_ssl_ctx() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+IMAP_SSL_CTX = _make_lenient_ssl_ctx()
 
 
 def _env_int(name: str, default: int) -> int:
@@ -122,6 +143,18 @@ def _env_float(name: str, default: float) -> float:
         return max(0.2, float(os.environ.get(name, default)))
     except ValueError:
         return default
+
+
+def _raise_nofile_limit() -> None:
+    if resource is None:
+        return
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = 65536 if hard == resource.RLIM_INFINITY else min(hard, 65536)
+        if soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+    except Exception:
+        pass
 
 
 def _is_valid_ip_port(ip: str, port_str: str) -> str | None:
@@ -143,6 +176,40 @@ def _is_valid_ip_port(ip: str, port_str: str) -> str | None:
     return f"{ip}:{port}"
 
 
+def _resolve_ipv4(host: str, fallback: str | None = None) -> str | None:
+    try:
+        return socket.gethostbyname(host)
+    except Exception:
+        return fallback
+
+
+def load_previous_valid(base_dir: str) -> dict[str, list[str]]:
+    """Carica eventuali proxy già validate dal run precedente per non perderle tra un giro e l'altro."""
+    prev: dict[str, list[str]] = {p: [] for p in PROTOCOLS}
+    path = os.path.join(base_dir, "all_valid.txt")
+    if not os.path.exists(path):
+        return prev
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if "://" not in line:
+                    continue
+                proto, addr = line.split("://", 1)
+                proto = proto.lower().strip()
+                if proto not in prev or ":" not in addr:
+                    continue
+                ip, port_s = addr.split(":", 1)
+                cleaned = _is_valid_ip_port(ip.strip(), port_s.strip())
+                if cleaned:
+                    prev[proto].append(cleaned)
+    except Exception:
+        pass
+    for proto in PROTOCOLS:
+        prev[proto] = list(dict.fromkeys(prev[proto]))
+    return prev
+
+
 def fetch_source(ptype: str, url: str, timeout: float = 12.0) -> list[tuple[str, str]]:
     """Scarica una singola fonte e restituisce una lista di tuple (protocollo, ip:port)."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -160,7 +227,7 @@ def fetch_source(ptype: str, url: str, timeout: float = 12.0) -> list[tuple[str,
                 continue
             for proto in item.get("protocols", []):
                 pr = str(proto).lower()
-                if pr in SOCKS_TYPES:
+                if pr in PROTOCOLS:
                     out.append((pr, cleaned))
         return out
 
@@ -171,139 +238,455 @@ def fetch_source(ptype: str, url: str, timeout: float = 12.0) -> list[tuple[str,
     return out
 
 
-def download_all_sources() -> tuple[dict[str, list[str]], int, int]:
-    """Scarica tutte le fonti in parallelo mantenendo priorità Tier 1 su Tier 2."""
-    tier1_by_proto: dict[str, list[str]] = {"socks5": [], "socks4": [], "http": []}
-    tier2_by_proto: dict[str, list[str]] = {"socks5": [], "socks4": [], "http": []}
-    tier1_set = set(TIER1_SOURCES)
+def _round_robin_merge(buckets: list[list[str]]) -> list[str]:
+    """Mescola ogni bucket internamente e li alterna in round-robin per evitare starvation."""
+    cleaned_buckets = []
+    for b in buckets:
+        uniq = list(dict.fromkeys(b))
+        random.shuffle(uniq)
+        if uniq:
+            cleaned_buckets.append(uniq)
+
+    out: list[str] = []
+    idx = 0
+    while cleaned_buckets:
+        next_buckets = []
+        for b in cleaned_buckets:
+            if idx < len(b):
+                out.append(b[idx])
+                if idx + 1 < len(b):
+                    next_buckets.append(b)
+        cleaned_buckets = next_buckets
+        idx += 1
+    return out
+
+
+def download_all_sources(
+    prev_valid: dict[str, list[str]],
+) -> tuple[dict[str, list[str]], int, int, list[dict]]:
+    """Scarica tutte le 76 fonti in parallelo e registra lo stato di ciascun URL."""
+    tier1_buckets: dict[str, dict[str, list[str]]] = {p: {} for p in PROTOCOLS}
+    tier2_buckets: dict[str, dict[str, list[str]]] = {p: {} for p in PROTOCOLS}
+    tier1_count = len(TIER1_SOURCES)
+    results_by_idx: dict[int, dict] = {}
     sources_ok = 0
 
     with ThreadPoolExecutor(max_workers=30) as pool:
         future_map = {
-            pool.submit(fetch_source, ptype, url): (ptype, url)
-            for ptype, url in SOURCES
+            pool.submit(fetch_source, ptype, url): (idx, ptype, url)
+            for idx, (ptype, url) in enumerate(SOURCES, start=1)
         }
         for fut in as_completed(future_map):
-            src = future_map[fut]
+            idx, ptype, url = future_map[fut]
+            tier = "T1" if idx <= tier1_count else "T2"
             try:
                 items = fut.result()
-            except Exception:
-                continue
-            if not items:
-                continue
-            sources_ok += 1
-            dest = tier1_by_proto if src in tier1_set else tier2_by_proto
-            for proto, ip_port in items:
-                if proto in dest:
-                    dest[proto].append(ip_port)
+                err = ""
+            except Exception as exc:
+                items = []
+                err = str(exc).strip() or exc.__class__.__name__
+
+            count = len(items)
+            ok = count > 0
+            if not ok and not err:
+                err = "0 proxy validi estratti"
+
+            if ok:
+                sources_ok += 1
+                dest = tier1_buckets if tier == "T1" else tier2_buckets
+                for proto, ip_port in items:
+                    if proto in dest:
+                        dest[proto].setdefault(url, []).append(ip_port)
+
+            results_by_idx[idx] = {
+                "index": idx,
+                "tier": tier,
+                "ptype": ptype,
+                "url": url,
+                "ok": ok,
+                "count": count,
+                "error": err,
+            }
+
+    source_reports = [results_by_idx[i] for i in range(1, len(SOURCES) + 1)]
+    print(f"=== DOWNLOAD DA {len(SOURCES)} FONTI (OK: {sources_ok}/{len(SOURCES)}) ===")
+    for rep in source_reports:
+        if rep["ok"]:
+            print(
+                f"[{rep['index']:02d}/{len(SOURCES)}] [{rep['tier']}] [OK  ] "
+                f"{rep['count']:6d} proxy | {rep['ptype']:7s} | {rep['url']}"
+            )
+        else:
+            print(
+                f"[{rep['index']:02d}/{len(SOURCES)}] [{rep['tier']}] [FAIL] "
+                f"{rep['error'][:48]} | {rep['ptype']:7s} | {rep['url']}"
+            )
 
     merged: dict[str, list[str]] = {}
-    for proto in ("socks5", "socks4", "http"):
-        t1 = list(dict.fromkeys(tier1_by_proto[proto]))
-        t2 = list(dict.fromkeys(tier2_by_proto[proto]))
-        random.shuffle(t2)
-        merged[proto] = list(dict.fromkeys(t1 + t2))
+    for proto in PROTOCOLS:
+        p0 = prev_valid.get(proto, [])
+        t1 = _round_robin_merge(list(tier1_buckets[proto].values()))
+        t2 = _round_robin_merge(list(tier2_buckets[proto].values()))
+        merged[proto] = list(dict.fromkeys(p0 + t1 + t2))
 
-    return merged, len(SOURCES), sources_ok
+    return merged, len(SOURCES), sources_ok, source_reports
 
 
-def test_live_proxy(proto: str, ip_port: str, timeout: float) -> tuple[int, str, str] | None:
-    """Fase 1: verifica connettività TCP/TLS verso 1.1.1.1:443 tramite proxy."""
-    host, port_s = ip_port.split(":", 1)
-    sock = None
+async def _close_writer(writer: asyncio.StreamWriter | None) -> None:
+    if writer is None:
+        return
     try:
-        t0 = time.perf_counter()
-        sock = socks.socksocket()
-        sock.set_proxy(SOCKS_TYPES[proto], host, int(port_s))
-        sock.settimeout(timeout)
-        sock.connect(("1.1.1.1", 443))
-        latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
-        return (latency_ms, proto, ip_port)
+        writer.close()
     except Exception:
-        return None
-    finally:
-        if sock is not None:
-            try:
-                sock.close()
-            except Exception:
-                pass
+        pass
 
 
-def test_imap_proxy(proto: str, ip_port: str, timeout: float) -> tuple[int, str, str] | None:
-    """Fase 2: verifica che la proxy apra IMAP SSL (993) e riceva il banner '* OK'."""
-    host, port_s = ip_port.split(":", 1)
-    sock = None
-    ssock = None
+async def _read_exact_timeout(
+    reader: asyncio.StreamReader, n: int, deadline: float
+) -> bytes:
+    rem = deadline - time.perf_counter()
+    if rem <= 0:
+        raise asyncio.TimeoutError
+    return await asyncio.wait_for(reader.readexactly(n), timeout=rem)
+
+
+async def open_proxy_tunnel(
+    proto: str,
+    p_host: str,
+    p_port: int,
+    target_host: str,
+    target_ip: str,
+    target_port: int,
+    timeout: float,
+) -> tuple[asyncio.StreamReader | None, asyncio.StreamWriter | None, str]:
+    """Apre un tunnel TCP attraverso SOCKS5, SOCKS4 o HTTP CONNECT con motivo esatto di eventuale scarto."""
+    deadline = time.perf_counter() + timeout
+    writer: asyncio.StreamWriter | None = None
+    connected = False
     try:
-        t0 = time.perf_counter()
-        sock = socks.socksocket()
-        sock.set_proxy(SOCKS_TYPES[proto], host, int(port_s))
-        sock.settimeout(timeout)
-        sock.connect(("imap.gmail.com", 993))
-        ssock = IMAP_SSL_CTX.wrap_socket(sock, server_hostname="imap.gmail.com")
-        ssock.settimeout(timeout)
-        banner = ssock.recv(256).decode("utf-8", errors="ignore").upper()
-        if "* OK" in banner:
-            latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
-            return (latency_ms, proto, ip_port)
-        return None
+        rem = deadline - time.perf_counter()
+        if rem <= 0:
+            return None, None, "timeout"
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(p_host, p_port), timeout=rem
+        )
+        connected = True
+
+        if proto == "socks5":
+            writer.write(b"\x05\x01\x00")
+            await writer.drain()
+            greeting = await _read_exact_timeout(reader, 2, deadline)
+            if greeting != b"\x05\x00":
+                await _close_writer(writer)
+                return None, None, "handshake_err"
+
+            req = (
+                b"\x05\x01\x00\x01"
+                + socket.inet_aton(target_ip)
+                + struct.pack("!H", target_port)
+            )
+            writer.write(req)
+            await writer.drain()
+            hdr = await _read_exact_timeout(reader, 4, deadline)
+            if hdr[0] != 5 or hdr[1] != 0:
+                await _close_writer(writer)
+                return None, None, "handshake_err"
+
+            atyp = hdr[3]
+            if atyp == 1:
+                await _read_exact_timeout(reader, 6, deadline)
+            elif atyp == 3:
+                ln = (await _read_exact_timeout(reader, 1, deadline))[0]
+                await _read_exact_timeout(reader, ln + 2, deadline)
+            elif atyp == 4:
+                await _read_exact_timeout(reader, 18, deadline)
+            else:
+                await _close_writer(writer)
+                return None, None, "handshake_err"
+            return reader, writer, "ok"
+
+        if proto == "socks4":
+            req = (
+                b"\x04\x01"
+                + struct.pack("!H", target_port)
+                + socket.inet_aton(target_ip)
+                + b"\x00"
+            )
+            writer.write(req)
+            await writer.drain()
+            resp = await _read_exact_timeout(reader, 8, deadline)
+            if len(resp) != 8 or resp[1] != 0x5A:
+                await _close_writer(writer)
+                return None, None, "handshake_err"
+            return reader, writer, "ok"
+
+        if proto == "http":
+            req = (
+                f"CONNECT {target_host}:{target_port} HTTP/1.1\r\n"
+                f"Host: {target_host}:{target_port}\r\n"
+                f"Proxy-Connection: Keep-Alive\r\n\r\n"
+            ).encode("ascii")
+            writer.write(req)
+            await writer.drain()
+
+            buf = b""
+            while b"\r\n\r\n" not in buf and len(buf) < 4096:
+                rem = deadline - time.perf_counter()
+                if rem <= 0:
+                    raise asyncio.TimeoutError
+                chunk = await asyncio.wait_for(reader.read(1024), timeout=rem)
+                if not chunk:
+                    break
+                buf += chunk
+
+            head = buf.split(b"\r\n", 1)[0].decode("ascii", errors="ignore").upper()
+            parts = head.split()
+            if len(parts) < 2 or not parts[0].startswith("HTTP/") or parts[1] != "200":
+                await _close_writer(writer)
+                return None, None, "handshake_err"
+            return reader, writer, "ok"
+
+        await _close_writer(writer)
+        return None, None, "handshake_err"
+    except asyncio.TimeoutError:
+        await _close_writer(writer)
+        return None, None, "timeout"
     except Exception:
-        return None
-    finally:
-        if ssock is not None:
-            try:
-                ssock.close()
-            except Exception:
-                pass
-        elif sock is not None:
-            try:
-                sock.close()
-            except Exception:
-                pass
+        await _close_writer(writer)
+        return None, None, "handshake_err" if connected else "connect_err"
 
 
-def validate_stage1(candidates_by_proto: dict[str, list[str]], timeout: float) -> tuple[list[tuple[int, str, str]], int]:
-    """Valida in parallelo le proxy candidate fino ai limiti configurati."""
+def _build_stage1_tasks(candidates_by_proto: dict[str, list[str]]) -> tuple[list[tuple[str, str]], dict[str, int]]:
+    """Prepara i task rispettando i cap per protocollo e alternandoli equamente."""
     caps = {
-        "socks5": _env_int("MAX_TEST_SOCKS5", 3500),
-        "socks4": _env_int("MAX_TEST_SOCKS4", 2500),
-        "http": _env_int("MAX_TEST_HTTP", 3500),
+        "socks5": _env_int("MAX_TEST_SOCKS5", 25000),
+        "socks4": _env_int("MAX_TEST_SOCKS4", 20000),
+        "http": _env_int("MAX_TEST_HTTP", 35000),
+    }
+    sliced = {
+        proto: candidates_by_proto.get(proto, [])[: caps[proto]]
+        for proto in PROTOCOLS
     }
     tasks: list[tuple[str, str]] = []
-    for proto in ("socks5", "socks4", "http"):
-        for ip_port in candidates_by_proto.get(proto, [])[: caps[proto]]:
-            tasks.append((proto, ip_port))
+    max_len = max((len(v) for v in sliced.values()), default=0)
+    for i in range(max_len):
+        for proto in PROTOCOLS:
+            lst = sliced[proto]
+            if i < len(lst):
+                tasks.append((proto, lst[i]))
+    return tasks, caps
+
+
+async def validate_stage1_async(
+    tasks: list[tuple[str, str]],
+    target_host: str,
+    target_ip: str,
+    target_port: int,
+    timeout: float,
+    concurrency: int,
+    max_seconds: float,
+) -> tuple[list[tuple[int, str, str]], int, dict[str, int]]:
+    """Fase 1 async: verifica il tunnel verso www.google.com:443 misurando la latenza."""
+    reasons = {"ok": 0, "timeout": 0, "connect_err": 0, "handshake_err": 0}
+    if not tasks:
+        return [], 0, reasons
 
     alive: list[tuple[int, str, str]] = []
-    if not tasks:
-        return alive, 0
+    total = len(tasks)
+    next_idx = 0
+    tested_count = 0
+    next_log_at = 5000
+    live_by_proto = {p: 0 for p in PROTOCOLS}
+    deadline = time.perf_counter() + max_seconds
 
-    with ThreadPoolExecutor(max_workers=250) as pool:
-        futures = [pool.submit(test_live_proxy, proto, ip_port, timeout) for proto, ip_port in tasks]
-        for fut in as_completed(futures):
-            res = fut.result()
-            if res is not None:
-                alive.append(res)
+    async def worker() -> None:
+        nonlocal next_idx, tested_count, next_log_at
+        while True:
+            if time.perf_counter() >= deadline:
+                return
+            if next_idx >= total:
+                return
+            idx = next_idx
+            next_idx += 1
+            proto, ip_port = tasks[idx]
 
+            p_host, p_port_s = ip_port.split(":", 1)
+            t0 = time.perf_counter()
+            _, writer, reason = await open_proxy_tunnel(
+                proto, p_host, int(p_port_s), target_host, target_ip, target_port, timeout
+            )
+            tested_count += 1
+            if reason == "ok" and writer is not None:
+                reasons["ok"] += 1
+                live_by_proto[proto] += 1
+                lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                alive.append((lat_ms, proto, ip_port))
+                await _close_writer(writer)
+            else:
+                reasons[reason] = reasons.get(reason, 0) + 1
+
+            if tested_count >= next_log_at:
+                next_log_at += 5000
+                print(
+                    f"[STAGE 1] Testate {tested_count}/{total} | Vive: {len(alive)} "
+                    f"(S5:{live_by_proto['socks5']} S4:{live_by_proto['socks4']} HTTP:{live_by_proto['http']}) | "
+                    f"Scartate -> timeout:{reasons['timeout']} connect:{reasons['connect_err']} "
+                    f"handshake:{reasons['handshake_err']}"
+                )
+
+    n_workers = min(concurrency, total)
+    await asyncio.gather(*(worker() for _ in range(n_workers)))
     alive.sort(key=lambda item: item[0])
-    return alive, len(tasks)
+    print(
+        f"[STAGE 1 FINE] Testate {tested_count}/{total} | Vive: {len(alive)} "
+        f"(S5:{live_by_proto['socks5']} S4:{live_by_proto['socks4']} HTTP:{live_by_proto['http']}) | "
+        f"Scartate -> timeout:{reasons['timeout']} connect:{reasons['connect_err']} "
+        f"handshake:{reasons['handshake_err']}"
+    )
+    return alive, tested_count, reasons
 
 
-def validate_stage2_imap(alive: list[tuple[int, str, str]], timeout: float) -> list[tuple[int, str, str]]:
-    """Filtra le proxy vive verificando il supporto IMAP SSL su porta 993."""
+async def _probe_imap_targets(
+    proto: str,
+    ip_port: str,
+    imap_targets: list[tuple[str, str, int]],
+    timeout: float,
+) -> tuple[int, str, str, str] | None:
+    p_host, p_port_s = ip_port.split(":", 1)
+    p_port = int(p_port_s)
+    for imap_host, imap_ip, imap_port in imap_targets:
+        writer: asyncio.StreamWriter | None = None
+        try:
+            t0 = time.perf_counter()
+            reader, writer, reason = await open_proxy_tunnel(
+                proto, p_host, p_port, imap_host, imap_ip, imap_port, timeout
+            )
+            if reason != "ok" or reader is None or writer is None:
+                continue
+            await asyncio.wait_for(
+                writer.start_tls(IMAP_SSL_CTX, server_hostname=imap_host),
+                timeout=timeout,
+            )
+            banner = await asyncio.wait_for(reader.read(256), timeout=timeout)
+            if b"* OK" in banner.upper():
+                lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                return (lat_ms, proto, ip_port, imap_host)
+        except Exception:
+            pass
+        finally:
+            await _close_writer(writer)
+    return None
+
+
+async def validate_stage2_imap_async(
+    alive: list[tuple[int, str, str]],
+    imap_targets: list[tuple[str, str, int]],
+    timeout: float,
+    concurrency: int,
+    max_seconds: float,
+) -> tuple[list[tuple[int, str, str]], dict[str, int]]:
+    """Fase 2 async: testa IMAP SSL (993) sui provider principali con fallback."""
+    imap_hits_by_host = {host: 0 for host, _, _ in imap_targets}
+    if not alive or not imap_targets:
+        return [], imap_hits_by_host
+
     imap_ok: list[tuple[int, str, str]] = []
-    if not alive:
-        return imap_ok
+    total = len(alive)
+    next_idx = 0
+    tested_imap = 0
+    deadline = time.perf_counter() + max_seconds
 
-    with ThreadPoolExecutor(max_workers=250) as pool:
-        futures = [pool.submit(test_imap_proxy, proto, ip_port, timeout) for _, proto, ip_port in alive]
-        for fut in as_completed(futures):
-            res = fut.result()
+    async def worker() -> None:
+        nonlocal next_idx, tested_imap
+        while True:
+            if time.perf_counter() >= deadline:
+                return
+            if next_idx >= total:
+                return
+            idx = next_idx
+            next_idx += 1
+            _, proto, ip_port = alive[idx]
+            res = await _probe_imap_targets(proto, ip_port, imap_targets, timeout)
+            tested_imap += 1
             if res is not None:
-                imap_ok.append(res)
+                lat_ms, pr, addr, hit_host = res
+                imap_hits_by_host[hit_host] = imap_hits_by_host.get(hit_host, 0) + 1
+                imap_ok.append((lat_ms, pr, addr))
 
+    n_workers = min(concurrency, 400, total)
+    await asyncio.gather(*(worker() for _ in range(n_workers)))
     imap_ok.sort(key=lambda item: item[0])
-    return imap_ok
+    print(
+        f"[STAGE 2 IMAP-993] Testate {tested_imap}/{total} | IMAP OK: {len(imap_ok)} | "
+        f"gmail:{imap_hits_by_host.get('imap.gmail.com', 0)} "
+        f"libero:{imap_hits_by_host.get('imapmail.libero.it', 0)} "
+        f"outlook:{imap_hits_by_host.get('outlook.office365.com', 0)}"
+    )
+    return imap_ok, imap_hits_by_host
+
+
+def _build_sources_report(
+    source_reports: list[dict],
+    stats: dict,
+    caps: dict[str, int],
+    concurrency: int,
+    test_timeout: float,
+    imap_timeout: float,
+    max_stage1_sec: float,
+    max_stage2_sec: float,
+) -> str:
+    reasons = stats["stage1_reasons"]
+    hits = stats["imap_hits_by_host"]
+    by_p = stats["valid_by_proto"]
+    lines = [
+        "=== REPORT FONTI & VALIDAZIONE PROXY ===",
+        f"Aggiornato (UTC): {stats['updated_utc']}",
+        f"Fonti OK: {stats['sources_ok']}/{stats['sources_total']}",
+        f"Proxy precedenti riutilizzate (Priority 0): {stats['reused_prev_count']}",
+        f"Proxy uniche totali estratte: {stats['raw_unique']}",
+        (
+            f"Stage 1 -> Testate: {stats['tested_count']} | Vive: {stats['valid_total']} "
+            f"(SOCKS5: {by_p['socks5']}, SOCKS4: {by_p['socks4']}, HTTP: {by_p['http']})"
+        ),
+        (
+            f"Stage 1 Scarti -> timeout: {reasons['timeout']} | "
+            f"connect_err: {reasons['connect_err']} | handshake_err: {reasons['handshake_err']}"
+        ),
+        (
+            f"Stage 2 IMAP-993 -> Valide: {stats['imap_valid_total']} | "
+            f"gmail: {hits.get('imap.gmail.com', 0)} | "
+            f"libero: {hits.get('imapmail.libero.it', 0)} | "
+            f"outlook: {hits.get('outlook.office365.com', 0)}"
+        ),
+        f"Durata totale: {stats['elapsed_sec']}s",
+        "",
+        "=== COME FUNZIONA IL CHECK ===",
+        (
+            f"1. Fase 1 (Proxy Vivo): tunnel TCP + handshake reale SOCKS5/SOCKS4/HTTP CONNECT "
+            f"verso {STAGE1_HOST}:{STAGE1_PORT} | timeout={test_timeout}s | "
+            f"concurrency={concurrency} | cap S5={caps['socks5']} S4={caps['socks4']} HTTP={caps['http']} | "
+            f"budget={int(max_stage1_sec)}s"
+        ),
+        (
+            f"2. Fase 2 (IMAP 993): solo sulle proxy vive di Fase 1, tunnel + TLS (CERT_NONE) su porta 993 "
+            f"provando in ordine imap.gmail.com, imapmail.libero.it, outlook.office365.com "
+            f"e verificando il banner '* OK' | timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
+        ),
+        "",
+        f"=== ELENCO COMPLETO DI TUTTI I {len(source_reports)} LINK FONTI ===",
+    ]
+    for rep in source_reports:
+        if rep["ok"]:
+            lines.append(
+                f"[{rep['index']:02d}/{len(source_reports)}] [{rep['tier']}] [OK  ] "
+                f"{rep['count']:6d} proxy | {rep['ptype']:7s} | {rep['url']}"
+            )
+        else:
+            lines.append(
+                f"[{rep['index']:02d}/{len(source_reports)}] [{rep['tier']}] [FAIL] "
+                f"{rep['error']} | {rep['ptype']:7s} | {rep['url']}"
+            )
+    return "\n".join(lines) + "\n"
 
 
 def write_outputs(
@@ -311,12 +694,13 @@ def write_outputs(
     alive: list[tuple[int, str, str]],
     imap_ok: list[tuple[int, str, str]],
     stats: dict,
+    report_text: str,
 ) -> None:
-    """Salva i file txt per protocollo, completi, IMAP-validati e statistiche JSON."""
+    """Salva i file txt per protocollo, completi, IMAP-validati, report fonti e statistiche JSON."""
     all_lines = [f"{proto}://{ip_port}" for _, proto, ip_port in alive]
     imap_lines = [f"{proto}://{ip_port}" for _, proto, ip_port in imap_ok]
 
-    by_proto = {"socks5": [], "socks4": [], "http": []}
+    by_proto = {p: [] for p in PROTOCOLS}
     for _, proto, ip_port in alive:
         by_proto[proto].append(ip_port)
 
@@ -327,27 +711,97 @@ def write_outputs(
         "socks4.txt": "\n".join(by_proto["socks4"]) + ("\n" if by_proto["socks4"] else ""),
         "http.txt": "\n".join(by_proto["http"]) + ("\n" if by_proto["http"] else ""),
         "stats.json": json.dumps(stats, indent=2, ensure_ascii=False) + "\n",
+        "sources_report.txt": report_text,
     }
     for name, content in files.items():
         with open(os.path.join(base_dir, name), "w", encoding="utf-8") as fh:
             fh.write(content)
 
 
+async def run_validation(
+    tasks: list[tuple[str, str]],
+    stage1_ip: str,
+    imap_targets: list[tuple[str, str, int]],
+    test_timeout: float,
+    imap_timeout: float,
+    concurrency: int,
+    max_stage1_sec: float,
+    max_stage2_sec: float,
+) -> tuple[list[tuple[int, str, str]], int, dict[str, int], list[tuple[int, str, str]], dict[str, int]]:
+    alive, tested_count, stage1_reasons = await validate_stage1_async(
+        tasks=tasks,
+        target_host=STAGE1_HOST,
+        target_ip=stage1_ip,
+        target_port=STAGE1_PORT,
+        timeout=test_timeout,
+        concurrency=concurrency,
+        max_seconds=max_stage1_sec,
+    )
+    imap_ok, imap_hits_by_host = await validate_stage2_imap_async(
+        alive=alive,
+        imap_targets=imap_targets,
+        timeout=imap_timeout,
+        concurrency=concurrency,
+        max_seconds=max_stage2_sec,
+    )
+    return alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host
+
+
 def main() -> None:
+    _raise_nofile_limit()
     t_start = time.perf_counter()
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    test_timeout = _env_float("TEST_TIMEOUT", 2.5)
-    imap_timeout = _env_float("IMAP_TIMEOUT", 3.0)
 
-    candidates_by_proto, sources_total, sources_ok = download_all_sources()
+    default_conc = 350 if os.name == "nt" else 1200
+    concurrency = max(10, _env_int("CONCURRENCY", default_conc))
+    test_timeout = _env_float("TEST_TIMEOUT", 4.5)
+    imap_timeout = _env_float("IMAP_TIMEOUT", 5.0)
+    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 240.0)
+    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 120.0)
+
+    stage1_ip = _resolve_ipv4(STAGE1_HOST, fallback="142.250.185.46")
+    imap_targets: list[tuple[str, str, int]] = []
+    for host, port in STAGE2_IMAP_HOSTS:
+        ip = _resolve_ipv4(host)
+        if ip:
+            imap_targets.append((host, ip, port))
+
+    prev_valid = load_previous_valid(base_dir)
+    reused_prev_count = sum(len(v) for v in prev_valid.values())
+
+    candidates_by_proto, sources_total, sources_ok, source_reports = download_all_sources(prev_valid)
     raw_unique = sum(len(v) for v in candidates_by_proto.values())
+    tasks, caps = _build_stage1_tasks(candidates_by_proto)
 
-    alive, tested_count = validate_stage1(candidates_by_proto, timeout=test_timeout)
-    imap_ok = validate_stage2_imap(alive, timeout=imap_timeout)
+    print("=== REGOLE DEL CHECK ===")
+    print(
+        f"Fase 1: tunnel reale SOCKS5/SOCKS4/HTTP CONNECT verso {STAGE1_HOST}:{STAGE1_PORT} "
+        f"| timeout={test_timeout}s | concurrency={concurrency} | "
+        f"cap S5={caps['socks5']} S4={caps['socks4']} HTTP={caps['http']} | budget={int(max_stage1_sec)}s"
+    )
+    print(
+        f"Fase 2: solo sulle vive, tunnel + TLS (CERT_NONE) porta 993 "
+        f"(imap.gmail.com -> imapmail.libero.it -> outlook.office365.com, banner '* OK') "
+        f"| timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
+    )
+    print(f"Candidate in coda: {len(tasks)} (riutilizzate Priority 0: {reused_prev_count}, uniche totali: {raw_unique})")
+
+    alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host = asyncio.run(
+        run_validation(
+            tasks=tasks,
+            stage1_ip=stage1_ip,
+            imap_targets=imap_targets,
+            test_timeout=test_timeout,
+            imap_timeout=imap_timeout,
+            concurrency=concurrency,
+            max_stage1_sec=max_stage1_sec,
+            max_stage2_sec=max_stage2_sec,
+        )
+    )
 
     valid_by_proto = {
         proto: sum(1 for _, pr, _ in alive if pr == proto)
-        for proto in ("socks5", "socks4", "http")
+        for proto in PROTOCOLS
     }
     elapsed_sec = round(time.perf_counter() - t_start, 2)
 
@@ -355,18 +809,31 @@ def main() -> None:
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sources_total": sources_total,
         "sources_ok": sources_ok,
+        "reused_prev_count": reused_prev_count,
         "raw_unique": raw_unique,
         "tested_count": tested_count,
         "valid_total": len(alive),
         "valid_by_proto": valid_by_proto,
+        "stage1_reasons": stage1_reasons,
         "imap_valid_total": len(imap_ok),
+        "imap_hits_by_host": imap_hits_by_host,
         "elapsed_sec": elapsed_sec,
     }
-    write_outputs(base_dir, alive, imap_ok, stats)
+    report_text = _build_sources_report(
+        source_reports=source_reports,
+        stats=stats,
+        caps=caps,
+        concurrency=concurrency,
+        test_timeout=test_timeout,
+        imap_timeout=imap_timeout,
+        max_stage1_sec=max_stage1_sec,
+        max_stage2_sec=max_stage2_sec,
+    )
+    write_outputs(base_dir, alive, imap_ok, stats, report_text)
 
     print(
-        f"Fonti OK: {sources_ok}/{sources_total} | Uniche: {raw_unique} | "
-        f"Testate: {tested_count} | Vive: {len(alive)} "
+        f"RIEPILOGO -> Fonti OK: {sources_ok}/{sources_total} | Riutilizzate: {reused_prev_count} | "
+        f"Uniche: {raw_unique} | Testate: {tested_count} | Vive: {len(alive)} "
         f"(S5:{valid_by_proto['socks5']} S4:{valid_by_proto['socks4']} HTTP:{valid_by_proto['http']}) | "
         f"IMAP-993 OK: {len(imap_ok)} | Tempo: {elapsed_sec}s"
     )
