@@ -21,7 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
 
     steps:
       - name: Checkout repository
@@ -37,8 +37,10 @@ jobs:
 
       - name: Fetch and validate proxies
         env:
-          MAX_STAGE1_SECONDS: '180'
-          MAX_STAGE2_SECONDS: '60'
+          CONCURRENCY: '2200'
+          TEST_TIMEOUT: '4.0'
+          MAX_STAGE1_SECONDS: '330'
+          MAX_STAGE2_SECONDS: '100'
         run: python -u update_proxies.py
 
       - name: Commit and push updated proxy lists

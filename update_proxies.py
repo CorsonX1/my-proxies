@@ -165,6 +165,8 @@ STAGE2_IMAP_HOSTS = [
     ("imap.gmail.com", 993),
     ("imapmail.libero.it", 993),
     ("outlook.office365.com", 993),
+    ("in.virgilio.it", 993),
+    ("imap.mail.yahoo.com", 993),
 ]
 
 
@@ -505,9 +507,9 @@ async def open_proxy_tunnel(
 def _build_stage1_tasks(candidates_by_proto: dict[str, list[str]]) -> tuple[list[tuple[str, str]], dict[str, int]]:
     """Prepara i task rispettando i cap per protocollo e alternandoli equamente."""
     caps = {
-        "socks5": _env_int("MAX_TEST_SOCKS5", 25000),
-        "socks4": _env_int("MAX_TEST_SOCKS4", 20000),
-        "http": _env_int("MAX_TEST_HTTP", 35000),
+        "socks5": _env_int("MAX_TEST_SOCKS5", 75000),
+        "socks4": _env_int("MAX_TEST_SOCKS4", 60000),
+        "http": _env_int("MAX_TEST_HTTP", 100000),
     }
     sliced = {
         proto: candidates_by_proto.get(proto, [])[: caps[proto]]
@@ -541,7 +543,7 @@ async def validate_stage1_async(
     total = len(tasks)
     next_idx = 0
     tested_count = 0
-    next_log_at = 5000
+    next_log_at = 15000
     live_by_proto = {p: 0 for p in PROTOCOLS}
     deadline = time.perf_counter() + max_seconds
 
@@ -572,7 +574,7 @@ async def validate_stage1_async(
                 reasons[reason] = reasons.get(reason, 0) + 1
 
             if tested_count >= next_log_at:
-                next_log_at += 5000
+                next_log_at += 15000
                 print(
                     f"[STAGE 1] Testate {tested_count}/{total} | Vive: {len(alive)} "
                     f"(S5:{live_by_proto['socks5']} S4:{live_by_proto['socks4']} HTTP:{live_by_proto['http']}) | "
@@ -659,14 +661,16 @@ async def validate_stage2_imap_async(
                 imap_hits_by_host[hit_host] = imap_hits_by_host.get(hit_host, 0) + 1
                 imap_ok.append((lat_ms, pr, addr))
 
-    n_workers = min(concurrency, 400, total)
+    n_workers = min(concurrency, 600, total)
     await asyncio.gather(*(worker() for _ in range(n_workers)))
     imap_ok.sort(key=lambda item: item[0])
     print(
         f"[STAGE 2 IMAP-993] Testate {tested_imap}/{total} | IMAP OK: {len(imap_ok)} | "
         f"gmail:{imap_hits_by_host.get('imap.gmail.com', 0)} "
         f"libero:{imap_hits_by_host.get('imapmail.libero.it', 0)} "
-        f"outlook:{imap_hits_by_host.get('outlook.office365.com', 0)}"
+        f"outlook:{imap_hits_by_host.get('outlook.office365.com', 0)} "
+        f"virgilio:{imap_hits_by_host.get('in.virgilio.it', 0)} "
+        f"yahoo:{imap_hits_by_host.get('imap.mail.yahoo.com', 0)}"
     )
     return imap_ok, imap_hits_by_host
 
@@ -702,7 +706,9 @@ def _build_sources_report(
             f"Stage 2 IMAP-993 -> Valide: {stats['imap_valid_total']} | "
             f"gmail: {hits.get('imap.gmail.com', 0)} | "
             f"libero: {hits.get('imapmail.libero.it', 0)} | "
-            f"outlook: {hits.get('outlook.office365.com', 0)}"
+            f"outlook: {hits.get('outlook.office365.com', 0)} | "
+            f"virgilio: {hits.get('in.virgilio.it', 0)} | "
+            f"yahoo: {hits.get('imap.mail.yahoo.com', 0)}"
         ),
         f"Durata totale: {stats['elapsed_sec']}s",
         "",
@@ -715,7 +721,7 @@ def _build_sources_report(
         ),
         (
             f"2. Fase 2 (IMAP 993): solo sulle proxy vive di Fase 1, tunnel + TLS (CERT_NONE) su porta 993 "
-            f"provando in ordine imap.gmail.com, imapmail.libero.it, outlook.office365.com "
+            f"provando in ordine {', '.join(h for h, _ in STAGE2_IMAP_HOSTS)} "
             f"e verificando il banner '* OK' | timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
         ),
         "",
@@ -799,12 +805,12 @@ def main() -> None:
     t_start = time.perf_counter()
     base_dir = os.path.dirname(os.path.abspath(__file__))
 
-    default_conc = 350 if os.name == "nt" else 1200
+    default_conc = 350 if os.name == "nt" else 2200
     concurrency = max(10, _env_int("CONCURRENCY", default_conc))
-    test_timeout = _env_float("TEST_TIMEOUT", 4.5)
+    test_timeout = _env_float("TEST_TIMEOUT", 4.0)
     imap_timeout = _env_float("IMAP_TIMEOUT", 5.0)
-    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 240.0)
-    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 120.0)
+    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 330.0)
+    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 100.0)
 
     stage1_ip = _resolve_ipv4(STAGE1_HOST, fallback="142.250.185.46")
     imap_targets: list[tuple[str, str, int]] = []
@@ -828,7 +834,7 @@ def main() -> None:
     )
     print(
         f"Fase 2: solo sulle vive, tunnel + TLS (CERT_NONE) porta 993 "
-        f"(imap.gmail.com -> imapmail.libero.it -> outlook.office365.com, banner '* OK') "
+        f"({', '.join(h for h, _ in STAGE2_IMAP_HOSTS)}, banner '* OK') "
         f"| timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
     )
     print(f"Candidate in coda: {len(tasks)} (riutilizzate Priority 0: {reused_prev_count}, uniche totali: {raw_unique})")
