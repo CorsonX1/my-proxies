@@ -193,7 +193,7 @@ USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
-STAGE1_HOST = "www.google.com"
+STAGE1_HOST = "www.cloudflare.com"
 STAGE1_PORT = 443
 STAGE2_IMAP_HOSTS = [
     ("imap.gmail.com", 993),
@@ -633,36 +633,54 @@ async def validate_stage1_async(
     return alive, tested_count, reasons
 
 
+async def _probe_one_imap(
+    proto: str,
+    p_host: str,
+    p_port: int,
+    imap_host: str,
+    imap_ip: str,
+    imap_port: int,
+    timeout: float,
+) -> tuple[int, str] | None:
+    writer: asyncio.StreamWriter | None = None
+    try:
+        t0 = time.perf_counter()
+        reader, writer, reason = await open_proxy_tunnel(
+            proto, p_host, p_port, imap_host, imap_ip, imap_port, timeout
+        )
+        if reason != "ok" or reader is None or writer is None:
+            return None
+        await asyncio.wait_for(
+            writer.start_tls(IMAP_SSL_CTX, server_hostname=imap_host),
+            timeout=timeout,
+        )
+        banner = await asyncio.wait_for(reader.read(256), timeout=timeout)
+        if b"* OK" in banner.upper():
+            lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
+            return (lat_ms, imap_host)
+    except Exception:
+        pass
+    finally:
+        await _close_writer(writer)
+    return None
+
+
 async def _probe_imap_targets(
     proto: str,
     ip_port: str,
     imap_targets: list[tuple[str, str, int]],
     timeout: float,
-) -> tuple[int, str, str, str] | None:
+) -> list[tuple[int, str]]:
+    """Testa TUTTI i provider IMAP in parallelo (senza fermarsi al primo match!) per conteggi e file reali."""
     p_host, p_port_s = ip_port.split(":", 1)
     p_port = int(p_port_s)
-    for imap_host, imap_ip, imap_port in imap_targets:
-        writer: asyncio.StreamWriter | None = None
-        try:
-            t0 = time.perf_counter()
-            reader, writer, reason = await open_proxy_tunnel(
-                proto, p_host, p_port, imap_host, imap_ip, imap_port, timeout
-            )
-            if reason != "ok" or reader is None or writer is None:
-                continue
-            await asyncio.wait_for(
-                writer.start_tls(IMAP_SSL_CTX, server_hostname=imap_host),
-                timeout=timeout,
-            )
-            banner = await asyncio.wait_for(reader.read(256), timeout=timeout)
-            if b"* OK" in banner.upper():
-                lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
-                return (lat_ms, proto, ip_port, imap_host)
-        except Exception:
-            pass
-        finally:
-            await _close_writer(writer)
-    return None
+    results = await asyncio.gather(
+        *(
+            _probe_one_imap(proto, p_host, p_port, ih, iip, ipo, timeout)
+            for ih, iip, ipo in imap_targets
+        )
+    )
+    return [r for r in results if r is not None]
 
 
 async def validate_stage2_imap_async(
@@ -671,11 +689,12 @@ async def validate_stage2_imap_async(
     timeout: float,
     concurrency: int,
     max_seconds: float,
-) -> tuple[list[tuple[int, str, str]], dict[str, int]]:
-    """Fase 2 async: testa IMAP SSL (993) sui provider principali con fallback."""
+) -> tuple[list[tuple[int, str, str]], dict[str, int], dict[str, list[tuple[int, str, str]]]]:
+    """Fase 2 async: testa IMAP SSL (993) su tutti i provider principali in parallelo."""
     imap_hits_by_host = {host: 0 for host, _, _ in imap_targets}
+    hits_lists_by_host: dict[str, list[tuple[int, str, str]]] = {host: [] for host, _, _ in imap_targets}
     if not alive or not imap_targets:
-        return [], imap_hits_by_host
+        return [], imap_hits_by_host, hits_lists_by_host
 
     imap_ok: list[tuple[int, str, str]] = []
     total = len(alive)
@@ -693,16 +712,20 @@ async def validate_stage2_imap_async(
             idx = next_idx
             next_idx += 1
             _, proto, ip_port = alive[idx]
-            res = await _probe_imap_targets(proto, ip_port, imap_targets, timeout)
+            matches = await _probe_imap_targets(proto, ip_port, imap_targets, timeout)
             tested_imap += 1
-            if res is not None:
-                lat_ms, pr, addr, hit_host = res
-                imap_hits_by_host[hit_host] = imap_hits_by_host.get(hit_host, 0) + 1
-                imap_ok.append((lat_ms, pr, addr))
+            if matches:
+                best_lat = min(lat for lat, _ in matches)
+                imap_ok.append((best_lat, proto, ip_port))
+                for lat_ms, hit_host in matches:
+                    imap_hits_by_host[hit_host] = imap_hits_by_host.get(hit_host, 0) + 1
+                    hits_lists_by_host.setdefault(hit_host, []).append((lat_ms, proto, ip_port))
 
-    n_workers = min(concurrency, 600, total)
+    n_workers = min(concurrency, 400, total)
     await asyncio.gather(*(worker() for _ in range(n_workers)))
     imap_ok.sort(key=lambda item: item[0])
+    for lst in hits_lists_by_host.values():
+        lst.sort(key=lambda item: item[0])
     print(
         f"[STAGE 2 IMAP-993] Testate {tested_imap}/{total} | IMAP OK: {len(imap_ok)} | "
         f"gmail:{imap_hits_by_host.get('imap.gmail.com', 0)} "
@@ -711,7 +734,7 @@ async def validate_stage2_imap_async(
         f"virgilio:{imap_hits_by_host.get('in.virgilio.it', 0)} "
         f"yahoo:{imap_hits_by_host.get('imap.mail.yahoo.com', 0)}"
     )
-    return imap_ok, imap_hits_by_host
+    return imap_ok, imap_hits_by_host, hits_lists_by_host
 
 
 def _build_sources_report(
@@ -760,8 +783,8 @@ def _build_sources_report(
         ),
         (
             f"2. Fase 2 (IMAP 993): solo sulle proxy vive di Fase 1, tunnel + TLS (CERT_NONE) su porta 993 "
-            f"provando in ordine {', '.join(h for h, _ in STAGE2_IMAP_HOSTS)} "
-            f"e verificando il banner '* OK' | timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
+            f"testando TUTTI i provider ({', '.join(h for h, _ in STAGE2_IMAP_HOSTS)}) "
+            f"in parallelo con verifica banner '* OK' | timeout={imap_timeout}s | budget={int(max_stage2_sec)}s"
         ),
         "",
         f"=== ELENCO COMPLETO DI TUTTI I {len(source_reports)} LINK FONTI ===",
@@ -785,12 +808,19 @@ def write_outputs(
     base_dir: str,
     alive: list[tuple[int, str, str]],
     imap_ok: list[tuple[int, str, str]],
+    hits_lists_by_host: dict[str, list[tuple[int, str, str]]],
     stats: dict,
     report_text: str,
 ) -> None:
-    """Salva i file txt per protocollo, completi, IMAP-validati, report fonti e statistiche JSON."""
+    """Salva i file txt per protocollo, completi, IMAP-validati, Libero-dedicati, report fonti e statistiche JSON."""
     all_lines = list(dict.fromkeys(ip_port for _, _, ip_port in alive))
     imap_lines = list(dict.fromkeys(ip_port for _, _, ip_port in imap_ok))
+    libero_lines = list(
+        dict.fromkeys(
+            f"{pr}://{addr}"
+            for _, pr, addr in hits_lists_by_host.get("imapmail.libero.it", [])
+        )
+    )
 
     by_proto = {p: [] for p in PROTOCOLS}
     for _, proto, ip_port in alive:
@@ -799,6 +829,7 @@ def write_outputs(
     files = {
         "all_valid.txt": "\n".join(all_lines) + ("\n" if all_lines else ""),
         "imap_valid.txt": "\n".join(imap_lines) + ("\n" if imap_lines else ""),
+        "imap_libero.txt": "\n".join(libero_lines) + ("\n" if libero_lines else ""),
         "socks5.txt": "\n".join(by_proto["socks5"]) + ("\n" if by_proto["socks5"] else ""),
         "socks4.txt": "\n".join(by_proto["socks4"]) + ("\n" if by_proto["socks4"] else ""),
         "http.txt": "\n".join(by_proto["http"]) + ("\n" if by_proto["http"] else ""),
@@ -819,7 +850,14 @@ async def run_validation(
     concurrency: int,
     max_stage1_sec: float,
     max_stage2_sec: float,
-) -> tuple[list[tuple[int, str, str]], int, dict[str, int], list[tuple[int, str, str]], dict[str, int]]:
+) -> tuple[
+    list[tuple[int, str, str]],
+    int,
+    dict[str, int],
+    list[tuple[int, str, str]],
+    dict[str, int],
+    dict[str, list[tuple[int, str, str]]],
+]:
     alive, tested_count, stage1_reasons = await validate_stage1_async(
         tasks=tasks,
         target_host=STAGE1_HOST,
@@ -829,14 +867,14 @@ async def run_validation(
         concurrency=concurrency,
         max_seconds=max_stage1_sec,
     )
-    imap_ok, imap_hits_by_host = await validate_stage2_imap_async(
+    imap_ok, imap_hits_by_host, hits_lists_by_host = await validate_stage2_imap_async(
         alive=alive,
         imap_targets=imap_targets,
         timeout=imap_timeout,
         concurrency=concurrency,
         max_seconds=max_stage2_sec,
     )
-    return alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host
+    return alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host, hits_lists_by_host
 
 
 def main() -> None:
@@ -844,14 +882,14 @@ def main() -> None:
     t_start = time.perf_counter()
     base_dir = os.path.dirname(os.path.abspath(__file__))
 
-    default_conc = 350 if os.name == "nt" else 3500
+    default_conc = 350 if os.name == "nt" else 2000
     concurrency = max(10, _env_int("CONCURRENCY", default_conc))
-    test_timeout = _env_float("TEST_TIMEOUT", 3.5)
-    imap_timeout = _env_float("IMAP_TIMEOUT", 5.0)
-    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 540.0)
-    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 120.0)
+    test_timeout = _env_float("TEST_TIMEOUT", 4.5)
+    imap_timeout = _env_float("IMAP_TIMEOUT", 6.0)
+    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 620.0)
+    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 150.0)
 
-    stage1_ip = _resolve_ipv4(STAGE1_HOST, fallback="142.250.185.46")
+    stage1_ip = _resolve_ipv4(STAGE1_HOST, fallback="104.16.132.229")
     imap_targets: list[tuple[str, str, int]] = []
     for host, port in STAGE2_IMAP_HOSTS:
         ip = _resolve_ipv4(host)
@@ -879,7 +917,7 @@ def main() -> None:
     )
     print(f"Candidate in coda: {len(tasks)} (riutilizzate Priority 0: {reused_prev_count}, uniche totali: {raw_unique})")
 
-    alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host = asyncio.run(
+    alive, tested_count, stage1_reasons, imap_ok, imap_hits_by_host, hits_lists_by_host = asyncio.run(
         run_validation(
             tasks=tasks,
             stage1_ip=stage1_ip,
@@ -922,7 +960,7 @@ def main() -> None:
         max_stage1_sec=max_stage1_sec,
         max_stage2_sec=max_stage2_sec,
     )
-    write_outputs(base_dir, alive, imap_ok, stats, report_text)
+    write_outputs(base_dir, alive, imap_ok, hits_lists_by_host, stats, report_text)
 
     print(
         f"RIEPILOGO -> Fonti OK: {sources_ok}/{sources_total} | Riutilizzate: {reused_prev_count} | "
