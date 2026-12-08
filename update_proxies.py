@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scarica, deduplica e valida ad alta velocità (asyncio) proxy SOCKS5/SOCKS4/HTTP da 123 fonti."""
+"""Scarica, deduplica e valida ad alta velocità (asyncio) proxy SOCKS5/SOCKS4/HTTP da 156 fonti (senza limiti di scansione)."""
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -72,6 +72,23 @@ TIER1_SOURCES = [
     ("socks4", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks4.txt"),
     ("http", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/http.txt"),
     ("http", "https://raw.githubusercontent.com/zloi-user/hideip.me/main/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/http.txt"),
+    ("http", "https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/ProxyList-to/proxy-list/main/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/ProxyList-to/proxy-list/main/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/ProxyList-to/proxy-list/main/http.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/US/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/DE/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/NL/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/FR/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/GB/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/SG/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/JP/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/BR/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/RU/data.txt"),
+    ("auto", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/IT/data.txt"),
 ]
 
 # Tier 2: altre liste GitHub e API voluminose (interleaved round-robin)
@@ -148,12 +165,29 @@ TIER2_SOURCES = [
     ("http", "https://raw.githubusercontent.com/saisuiu/Lionkings-Http-Proxys-Proxies/main/free.txt"),
     ("http", "https://raw.githubusercontent.com/mmpx12/proxy-list/master/https.txt"),
     ("http", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-https.txt"),
+    ("http", "https://raw.githubusercontent.com/andigwandi/free-proxy/main/proxy_list.txt"),
+    ("http", "https://raw.githubusercontent.com/hendrikbgr/Free-Proxy-Repo/master/proxy_list.txt"),
+    ("http", "https://raw.githubusercontent.com/aslisk/proxyhttps/main/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/B4RC0DE-TM/proxy-list/main/SOCKS5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/B4RC0DE-TM/proxy-list/main/SOCKS4.txt"),
+    ("socks5", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/socks5.txt"),
+    ("http", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/http.txt"),
+    ("http", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/noctiro/getproxy/master/file/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/noctiro/getproxy/master/file/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/noctiro/getproxy/master/file/http.txt"),
+    ("http", "https://raw.githubusercontent.com/noctiro/getproxy/master/file/https.txt"),
+    ("socks5", "https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks5.txt"),
+    ("socks4", "https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks4.txt"),
+    ("http", "https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/http.txt"),
+    ("http", "https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/https.txt"),
 ]
 
 SOURCES = TIER1_SOURCES + TIER2_SOURCES
 PROTOCOLS = ("socks5", "socks4", "http")
 
 IP_PORT_RE = re.compile(r"\b((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})\b")
+PROTO_IP_PORT_RE = re.compile(r"(?:(socks5|socks4|https?)://)?\b((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})\b", re.IGNORECASE)
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -278,10 +312,15 @@ def fetch_source(ptype: str, url: str, timeout: float = 12.0) -> list[tuple[str,
                     out.append((pr, cleaned))
         return out
 
-    for ip, port in IP_PORT_RE.findall(data):
+    for raw_pr, ip, port in PROTO_IP_PORT_RE.findall(data):
         cleaned = _is_valid_ip_port(ip, port)
-        if cleaned:
-            out.append((ptype, cleaned))
+        if not cleaned:
+            continue
+        pr = raw_pr.lower() if raw_pr else ptype
+        if pr == "https":
+            pr = "http"
+        if pr in PROTOCOLS:
+            out.append((pr, cleaned))
     return out
 
 
@@ -505,14 +544,14 @@ async def open_proxy_tunnel(
 
 
 def _build_stage1_tasks(candidates_by_proto: dict[str, list[str]]) -> tuple[list[tuple[str, str]], dict[str, int]]:
-    """Prepara i task rispettando i cap per protocollo e alternandoli equamente."""
+    """Prepara tutti i task senza limiti artificiali (cap=0 => illimitato), alternando equamente i protocolli."""
     caps = {
-        "socks5": _env_int("MAX_TEST_SOCKS5", 75000),
-        "socks4": _env_int("MAX_TEST_SOCKS4", 60000),
-        "http": _env_int("MAX_TEST_HTTP", 100000),
+        "socks5": _env_int("MAX_TEST_SOCKS5", 0),
+        "socks4": _env_int("MAX_TEST_SOCKS4", 0),
+        "http": _env_int("MAX_TEST_HTTP", 0),
     }
     sliced = {
-        proto: candidates_by_proto.get(proto, [])[: caps[proto]]
+        proto: (candidates_by_proto.get(proto, [])[: caps[proto]] if caps[proto] > 0 else candidates_by_proto.get(proto, []))
         for proto in PROTOCOLS
     }
     tasks: list[tuple[str, str]] = []
@@ -716,7 +755,7 @@ def _build_sources_report(
         (
             f"1. Fase 1 (Proxy Vivo): tunnel TCP + handshake reale SOCKS5/SOCKS4/HTTP CONNECT "
             f"verso {STAGE1_HOST}:{STAGE1_PORT} | timeout={test_timeout}s | "
-            f"concurrency={concurrency} | cap S5={caps['socks5']} S4={caps['socks4']} HTTP={caps['http']} | "
+            f"concurrency={concurrency} | cap={'ILLIMITATO' if all(v == 0 for v in caps.values()) else caps} | "
             f"budget={int(max_stage1_sec)}s"
         ),
         (
@@ -805,12 +844,12 @@ def main() -> None:
     t_start = time.perf_counter()
     base_dir = os.path.dirname(os.path.abspath(__file__))
 
-    default_conc = 350 if os.name == "nt" else 2200
+    default_conc = 350 if os.name == "nt" else 3500
     concurrency = max(10, _env_int("CONCURRENCY", default_conc))
-    test_timeout = _env_float("TEST_TIMEOUT", 4.0)
+    test_timeout = _env_float("TEST_TIMEOUT", 3.5)
     imap_timeout = _env_float("IMAP_TIMEOUT", 5.0)
-    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 330.0)
-    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 100.0)
+    max_stage1_sec = _env_float("MAX_STAGE1_SECONDS", 540.0)
+    max_stage2_sec = _env_float("MAX_STAGE2_SECONDS", 120.0)
 
     stage1_ip = _resolve_ipv4(STAGE1_HOST, fallback="142.250.185.46")
     imap_targets: list[tuple[str, str, int]] = []
@@ -826,11 +865,12 @@ def main() -> None:
     raw_unique = sum(len(v) for v in candidates_by_proto.values())
     tasks, caps = _build_stage1_tasks(candidates_by_proto)
 
+    cap_label = "ILLIMITATO (tutte)" if all(v == 0 for v in caps.values()) else f"S5={caps['socks5']} S4={caps['socks4']} HTTP={caps['http']}"
     print("=== REGOLE DEL CHECK ===")
     print(
         f"Fase 1: tunnel reale SOCKS5/SOCKS4/HTTP CONNECT verso {STAGE1_HOST}:{STAGE1_PORT} "
         f"| timeout={test_timeout}s | concurrency={concurrency} | "
-        f"cap S5={caps['socks5']} S4={caps['socks4']} HTTP={caps['http']} | budget={int(max_stage1_sec)}s"
+        f"cap={cap_label} | budget={int(max_stage1_sec)}s"
     )
     print(
         f"Fase 2: solo sulle vive, tunnel + TLS (CERT_NONE) porta 993 "
