@@ -1,29 +1,29 @@
 {
-  "updated_utc": "2026-12-08T02:51:12Z",
+  "updated_utc": "2026-12-08T03:06:39Z",
   "sources_total": 123,
   "sources_ok": 122,
-  "reused_prev_count": 2309,
-  "raw_unique": 573920,
+  "reused_prev_count": 2459,
+  "raw_unique": 573918,
   "tested_count": 235000,
-  "valid_total": 2459,
+  "valid_total": 2373,
   "valid_by_proto": {
-    "socks5": 334,
-    "socks4": 923,
-    "http": 1202
+    "socks5": 333,
+    "socks4": 910,
+    "http": 1130
   },
   "stage1_reasons": {
-    "ok": 2459,
-    "timeout": 134269,
-    "connect_err": 25192,
-    "handshake_err": 73080
+    "ok": 2373,
+    "timeout": 134136,
+    "connect_err": 25335,
+    "handshake_err": 73156
   },
-  "imap_valid_total": 864,
+  "imap_valid_total": 868,
   "imap_hits_by_host": {
-    "imap.gmail.com": 674,
-    "imapmail.libero.it": 79,
+    "imap.gmail.com": 686,
+    "imapmail.libero.it": 70,
     "outlook.office365.com": 57,
-    "in.virgilio.it": 13,
-    "imap.mail.yahoo.com": 41
+    "in.virgilio.it": 16,
+    "imap.mail.yahoo.com": 39
   },
-  "elapsed_sec": 338.82
+  "elapsed_sec": 342.52
 }
