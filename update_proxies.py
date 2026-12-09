@@ -204,14 +204,7 @@ STAGE2_IMAP_HOSTS = [
 ]
 
 
-def _make_lenient_ssl_ctx() -> ssl.SSLContext:
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-IMAP_SSL_CTX = _make_lenient_ssl_ctx()
+IMAP_SSL_CTX = ssl.create_default_context()
 
 
 def _env_int(name: str, default: int) -> int:
@@ -654,10 +647,30 @@ async def _probe_one_imap(
             writer.start_tls(IMAP_SSL_CTX, server_hostname=imap_host),
             timeout=timeout,
         )
-        banner = await asyncio.wait_for(reader.read(256), timeout=timeout)
-        if b"* OK" in banner.upper():
-            lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
-            return (lat_ms, imap_host)
+        banner = await asyncio.wait_for(reader.read(512), timeout=timeout)
+        if b"* OK" not in banner.upper():
+            return None
+        dom = "libero.it" if "libero" in imap_host else ("virgilio.it" if "virgilio" in imap_host else "gmail.com")
+        writer.write(f"p1 LOGIN __probe99x@{dom} __WrongProbePass991!\r\n".encode("ascii"))
+        await writer.drain()
+        auth_buf = b""
+        dl_auth = time.perf_counter() + max(4.5, timeout)
+        while time.perf_counter() < dl_auth:
+            rem = dl_auth - time.perf_counter()
+            if rem <= 0:
+                break
+            chunk = await asyncio.wait_for(reader.read(512), timeout=rem)
+            if not chunk:
+                break
+            auth_buf += chunk
+            up = auth_buf.upper()
+            if b"P1 OK" in up:
+                return None  # Honeypot!
+            if b"P1 NO" in up or b"P1 BAD" in up:
+                if any(rbl in up for rbl in (b"IOL RBL", b" RBL", b"[RBL]", b"BLACKLIST", b"SPAMHAUS", b"DNSBL", b"BLOCKED IP", b"IP BLOCKED")):
+                    return None  # Proxy in blacklist IOL/RBL
+                lat_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                return (lat_ms, imap_host)
     except Exception:
         pass
     finally:
