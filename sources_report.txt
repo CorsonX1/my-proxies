@@ -1,12 +1,12 @@
 === REPORT FONTI & VALIDAZIONE PROXY ===
-Aggiornato (UTC): 2026-12-11T00:57:23Z
+Aggiornato (UTC): 2026-12-11T01:12:28Z
 Fonti OK: 154/156
-Proxy precedenti riutilizzate (Priority 0): 3962
-Proxy uniche totali estratte: 585181
-Stage 1 -> Testate: 478991 | Vive: 4176 (SOCKS5: 418, SOCKS4: 1142, HTTP: 2616)
-Stage 1 Scarti -> timeout: 266504 | connect_err: 60530 | handshake_err: 147781
-Stage 2 IMAP-993 -> Valide: 321 | gmail: 151 | libero: 47 | outlook: 165 | virgilio: 23 | yahoo: 148
-Durata totale: 696.4s
+Proxy precedenti riutilizzate (Priority 0): 4176
+Proxy uniche totali estratte: 586267
+Stage 1 -> Testate: 470513 | Vive: 4144 (SOCKS5: 428, SOCKS4: 1150, HTTP: 2566)
+Stage 1 Scarti -> timeout: 269439 | connect_err: 50375 | handshake_err: 146555
+Stage 2 IMAP-993 -> Valide: 323 | gmail: 179 | libero: 39 | outlook: 162 | virgilio: 33 | yahoo: 162
+Durata totale: 690.61s
 
 === COME FUNZIONA IL CHECK ===
 1. Fase 1 (Proxy Vivo): tunnel TCP + handshake reale SOCKS5/SOCKS4/HTTP CONNECT verso www.cloudflare.com:443 | timeout=4.5s | concurrency=2000 | cap=ILLIMITATO | budget=620s
@@ -60,10 +60,10 @@ Durata totale: 696.4s
 [045/156] [T1] [OK  ]    277 proxy | socks5  | https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-socks5.txt
 [046/156] [T1] [OK  ]    167 proxy | socks4  | https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-socks4.txt
 [047/156] [T1] [OK  ]    283 proxy | http    | https://raw.githubusercontent.com/Skillter/ProxyGather/master/proxies/working-proxies-http.txt
-[048/156] [T1] [OK  ]    313 proxy | socks5  | https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks5.txt
-[049/156] [T1] [OK  ]    521 proxy | socks4  | https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks4.txt
-[050/156] [T1] [OK  ]     76 proxy | http    | https://raw.githubusercontent.com/zloi-user/hideip.me/main/http.txt
-[051/156] [T1] [OK  ]   5925 proxy | http    | https://raw.githubusercontent.com/zloi-user/hideip.me/main/https.txt
+[048/156] [T1] [OK  ]    315 proxy | socks5  | https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks5.txt
+[049/156] [T1] [OK  ]    520 proxy | socks4  | https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks4.txt
+[050/156] [T1] [OK  ]     42 proxy | http    | https://raw.githubusercontent.com/zloi-user/hideip.me/main/http.txt
+[051/156] [T1] [OK  ]   7082 proxy | http    | https://raw.githubusercontent.com/zloi-user/hideip.me/main/https.txt
 [052/156] [T1] [OK  ]   7853 proxy | socks5  | https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/socks5.txt
 [053/156] [T1] [OK  ]   3035 proxy | socks4  | https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/socks4.txt
 [054/156] [T1] [OK  ]   6259 proxy | http    | https://raw.githubusercontent.com/Vann-Dev/proxy-list/main/proxies/http.txt
@@ -81,23 +81,23 @@ Durata totale: 696.4s
 [066/156] [T1] [OK  ]    248 proxy | auto    | https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/BR/data.txt
 [067/156] [T1] [OK  ]   1162 proxy | auto    | https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/RU/data.txt
 [068/156] [T1] [OK  ]     57 proxy | auto    | https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/IT/data.txt
-[069/156] [T2] [OK  ]    303 proxy | socks5  | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5
-[070/156] [T2] [OK  ]    562 proxy | http    | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http
-[071/156] [T2] [OK  ]    231 proxy | socks5  | https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=5000&country=all
-[072/156] [T2] [OK  ]    142 proxy | socks4  | https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks4&timeout=5000&country=all
-[073/156] [T2] [OK  ]    240 proxy | http    | https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=5000&country=all
-[074/156] [T2] [FAIL] The read operation timed out | socks5  | https://www.proxy-list.download/api/v1/get?type=socks5
-[075/156] [T2] [OK  ]   1800 proxy | socks4  | https://www.proxy-list.download/api/v1/get?type=socks4
+[069/156] [T2] [OK  ]    313 proxy | socks5  | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5
+[070/156] [T2] [OK  ]    461 proxy | http    | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http
+[071/156] [T2] [OK  ]    245 proxy | socks5  | https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=5000&country=all
+[072/156] [T2] [OK  ]    128 proxy | socks4  | https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks4&timeout=5000&country=all
+[073/156] [T2] [OK  ]    270 proxy | http    | https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=5000&country=all
+[074/156] [T2] [OK  ]    102 proxy | socks5  | https://www.proxy-list.download/api/v1/get?type=socks5
+[075/156] [T2] [FAIL] HTTP Error 429: Too Many Requests | socks4  | https://www.proxy-list.download/api/v1/get?type=socks4
 [076/156] [T2] [OK  ]     90 proxy | http    | https://www.proxy-list.download/api/v1/get?type=http
-[077/156] [T2] [OK  ]   8901 proxy | socks5  | https://api.openproxylist.xyz/socks5.txt
-[078/156] [T2] [OK  ]   5230 proxy | socks4  | https://api.openproxylist.xyz/socks4.txt
-[079/156] [T2] [OK  ]   5403 proxy | http    | https://api.openproxylist.xyz/http.txt
+[077/156] [T2] [OK  ]   8923 proxy | socks5  | https://api.openproxylist.xyz/socks5.txt
+[078/156] [T2] [OK  ]   5242 proxy | socks4  | https://api.openproxylist.xyz/socks4.txt
+[079/156] [T2] [OK  ]   5471 proxy | http    | https://api.openproxylist.xyz/http.txt
 [080/156] [T2] [OK  ]   1904 proxy | socks5  | https://cdn.jsdelivr.net/gh/komutan234/Proxy-List-Free@main/proxies/socks5.txt
 [081/156] [T2] [OK  ]   2080 proxy | socks4  | https://cdn.jsdelivr.net/gh/komutan234/Proxy-List-Free@main/proxies/socks4.txt
 [082/156] [T2] [OK  ]   2050 proxy | http    | https://cdn.jsdelivr.net/gh/komutan234/Proxy-List-Free@main/proxies/http.txt
-[083/156] [T2] [OK  ]   2328 proxy | socks5  | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/socks5_proxies.txt
-[084/156] [T2] [OK  ]   2669 proxy | socks4  | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/socks4_proxies.txt
-[085/156] [T2] [OK  ]   3266 proxy | http    | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/http_proxies.txt
+[083/156] [T2] [OK  ]   2296 proxy | socks5  | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/socks5_proxies.txt
+[084/156] [T2] [OK  ]   2656 proxy | socks4  | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/socks4_proxies.txt
+[085/156] [T2] [OK  ]   3196 proxy | http    | https://raw.githubusercontent.com/dpangestuw/Free-Proxy/main/http_proxies.txt
 [086/156] [T2] [OK  ]   2006 proxy | socks5  | https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks5.txt
 [087/156] [T2] [OK  ]   2643 proxy | socks4  | https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks4.txt
 [088/156] [T2] [OK  ]   5020 proxy | http    | https://raw.githubusercontent.com/r00tee/Proxy-List/main/Https.txt
@@ -123,7 +123,7 @@ Durata totale: 696.4s
 [108/156] [T2] [OK  ]    554 proxy | http    | https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/http.txt
 [109/156] [T2] [OK  ]  23130 proxy | socks5  | https://raw.githubusercontent.com/zevtyardt/proxy-list/main/socks5.txt
 [110/156] [T2] [OK  ]  64236 proxy | http    | https://raw.githubusercontent.com/zevtyardt/proxy-list/main/http.txt
-[111/156] [T2] [OK  ]    153 proxy | socks4  | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks4
+[111/156] [T2] [OK  ]    168 proxy | socks4  | https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks4
 [112/156] [T2] [FAIL] HTTP Error 429: Too Many Requests | http    | https://www.proxy-list.download/api/v1/get?type=https
 [113/156] [T2] [OK  ]   5421 proxy | socks5  | https://raw.githubusercontent.com/casals-ar/proxy-list/main/socks5
 [114/156] [T2] [OK  ]   4539 proxy | socks4  | https://raw.githubusercontent.com/casals-ar/proxy-list/main/socks4
@@ -165,7 +165,7 @@ Durata totale: 696.4s
 [150/156] [T2] [OK  ]   4054 proxy | socks4  | https://raw.githubusercontent.com/noctiro/getproxy/master/file/socks4.txt
 [151/156] [T2] [OK  ]   4171 proxy | http    | https://raw.githubusercontent.com/noctiro/getproxy/master/file/http.txt
 [152/156] [T2] [OK  ]   2211 proxy | http    | https://raw.githubusercontent.com/noctiro/getproxy/master/file/https.txt
-[153/156] [T2] [OK  ] 128455 proxy | socks5  | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks5.txt
-[154/156] [T2] [OK  ] 109575 proxy | socks4  | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks4.txt
-[155/156] [T2] [OK  ] 161271 proxy | http    | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/http.txt
-[156/156] [T2] [OK  ]   4012 proxy | http    | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/https.txt
+[153/156] [T2] [OK  ] 128554 proxy | socks5  | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks5.txt
+[154/156] [T2] [OK  ] 109604 proxy | socks4  | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/socks4.txt
+[155/156] [T2] [OK  ] 161381 proxy | http    | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/http.txt
+[156/156] [T2] [OK  ]   4110 proxy | http    | https://raw.githubusercontent.com/SevenworksDev/proxy-list/main/proxies/https.txt
